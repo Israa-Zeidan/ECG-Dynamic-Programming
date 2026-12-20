@@ -1,0 +1,5 @@
+subset,method,n_windows,accuracy,macro_f1,state_changes
+all labelled windows,DP,10973,0.9436799416750205,0.9088910145912107,260
+all labelled windows,threshold (no DP),10973,0.9794039916157842,0.9663256430874965,918
+clear-cut windows only,DP,7128,0.9907407407407407,0.9823125484295704,96
+clear-cut windows only,threshold (no DP),7128,0.9915824915824916,0.9847757162800663,122

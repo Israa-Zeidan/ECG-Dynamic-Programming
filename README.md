@@ -1,0 +1,233 @@
+# ECG Abnormality Detection with Dynamic Programming
+
+An educational ECG analysis project that detects R-peaks, summarizes heart-rate behavior in consecutive windows, and uses a Viterbi-style dynamic programming (DP) algorithm to classify each window as normal, suspected tachycardia, or suspected bradycardia. A PySide6 desktop application provides an interactive interface for analysis and visualization.
+
+> **Medical disclaimer:** This project is for education and algorithm demonstration only. Its simplified heart-rate categories are not clinical diagnoses and must not be used for medical decision-making.
+
+## Problem and objectives
+
+Heart-rate estimates from individual ECG windows can fluctuate because of noise, missed beats, or borderline rates. Classifying each window independently can therefore produce an implausibly jumpy sequence. This project explores whether a temporal model can make the sequence more consistent.
+
+The project aims to:
+
+- Load ECG records and detect R-peaks.
+- Derive RR-interval and heart-rate features from successive beats.
+- Apply dynamic programming to find a low-cost sequence of rhythm states, penalizing unnecessary state changes.
+- Compare detector output with expert beat annotations and evaluate DP output against a simplified, expert-beat-derived heart-rate reference.
+- Make the processing and DP decisions inspectable through plots and the desktop GUI.
+
+## Dataset
+
+The project is designed for the [MIT-BIH Arrhythmia Database](https://physionet.org/content/mitdb/1.0.0/). The dataset is not included in this repository. Obtain it from PhysioNet and place the extracted record files in `dataset/` at the project root. The DP batch workflow also expects the database's `RECORDS` index file there.
+
+The loader uses WFDB record files (for example, a record's `.hea` and signal data files); evaluation additionally reads expert `.atr` annotations. The `dataset/` directory is excluded from Git, so obtain the data separately before running dataset-backed commands or tests.
+
+## Processing workflow
+
+1. **Load ECG:** `src/ecg_loader.py` reads a MIT-BIH record with WFDB and selects a signal channel.
+2. **Preprocess for detection:** The adaptive detector applies its own 5–18 Hz QRS-focused band-pass filter, followed by differentiation, squaring, moving-window integration, adaptive thresholding, and R-peak localization. `src/preprocessing.py` also provides a standalone 0.5–40 Hz Butterworth filter; the current `src/pipeline.py` does not call that helper because the adaptive detector filters internally.
+3. **Detect R-peaks:** The primary feature pipeline uses the adaptive detector. WFDB XQRS is also available for comparison and evaluation.
+4. **Calculate RR intervals:** Consecutive detected R-peak sample positions are converted to seconds using the record's sampling rate. Instantaneous heart rate is calculated as `60 / RR`.
+5. **Extract features:** Ten consecutive RR intervals form each non-overlapping window by default. The project records mean and standard deviation of RR, mean and standard deviation of instantaneous heart rate, and mean absolute successive-RR difference.
+6. **Classify windows with DP:** By default, the classifier estimates a window's heart rate as `60 / mean_rr`. It computes observation costs for each state and transition costs between adjacent windows, then applies Viterbi dynamic programming and backtracking to select the minimum-cost state sequence.
+7. **Evaluate separately:** Expert beat annotations are used only to construct evaluation references and compare R-peak detectors. The DP classifier itself does not read expert annotations. The three-state reference is derived from expert-beat RR intervals using the same 60/100 bpm thresholds; it is not an expert rhythm-episode label.
+
+The interactive command-line pipeline (`main/main.py`) loads a record, detects peaks, extracts features, and saves a feature CSV. Run `main/run_dp.py` separately for the batch DP classification and evaluation workflow, or use the GUI.
+
+## Rhythm states
+
+The default adult heart-rate boundaries are defined in `src/abnormality_scoring.py`:
+
+| State | Window heart rate | Interpretation in this project |
+|---|---:|---|
+| **Normal** | 60–100 bpm, inclusive | Within the project's normal-rate range |
+| **Suspected tachycardia** | Above 100 bpm | Rate is above the normal range |
+| **Suspected bradycardia** | Below 60 bpm | Rate is below the normal range |
+
+These are simplified rate categories, not diagnoses of arrhythmias. The DP uses distance-based observation costs and a state-switch penalty, so a borderline window can be resolved in the context of neighboring windows instead of forcing a hard change at every threshold crossing.
+
+## Installation
+
+Use Python 3.9.6 or newer. From the project root, create and activate a virtual environment, then install the GUI requirements and the additional signal-processing/backend dependencies:
+
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements_gui.txt wfdb scipy
+```
+
+On macOS or Linux, the equivalent environment commands are:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements_gui.txt wfdb scipy
+```
+
+The dependencies used by the project are:
+
+- **NumPy** and **SciPy** for signal and numerical processing.
+- **WFDB** for MIT-BIH records and annotations.
+- **pandas** for feature windows, evaluation tables, and CSV input/output.
+- **Matplotlib** for figures and embedded GUI plots.
+- **PySide6** for the desktop GUI.
+- **ReportLab** for GUI PDF report export.
+
+`requirements_gui.txt` specifies NumPy, pandas, Matplotlib, PySide6, and ReportLab. The install commands add `wfdb` and `scipy`, which are imported by the ECG backend but are not listed in that requirements file.
+
+## Running the project
+
+Run commands from the `proj2/` project root.
+
+### Interactive single-record feature pipeline
+
+```powershell
+python main/main.py
+```
+
+Enter a MIT-BIH record ID when prompted (for example, `100`) or enter `exit` to quit. The pipeline saves the extracted features to `results/adaptive_features_<record_id>.csv`.
+
+### Dynamic programming classification and evaluation
+
+```powershell
+python main/run_dp.py
+```
+
+This processes all IDs in `dataset/RECORDS`. If the DP input CSV does not exist, it builds the input from the dataset first. To process selected records and set parameters:
+
+```powershell
+python main/run_dp.py --records 100 208 --lam 2 --sigma 5
+```
+
+The CLI also supports `--hr-source mean_rr` or `--hr-source mean_hr`, `--rebuild-input`, and `--plots 100 208`.
+
+### Desktop GUI
+
+```powershell
+python gui/main.py
+```
+
+Alternatively:
+
+```powershell
+python -m gui.main
+```
+
+The GUI can use a local MIT-BIH record or a supported CSV input, configure DP parameters, inspect visualizations and results, and export CSV or PDF reports. MIT-BIH analysis requires the dataset in `dataset/`.
+
+### Optional batch and study scripts
+
+```powershell
+python export_all_adaptive.py
+python main/batch_evaluate_detectors.py
+python main/dp_parameter_study.py
+python demo/demo_dp_small_example.py
+```
+
+The first command generates per-record feature CSVs for available `.hea` records. The detector batch command compares the adaptive and XQRS detectors with expert beat annotations. The parameter study evaluates different DP switch penalties and rate-cost scales. The small DP demo uses a hand-made sequence and does not require the dataset.
+
+## Automated tests
+
+Run the test suite from the project root:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Some tests are synthetic/unit tests; the integration and peak-validation tests require MIT-BIH records and expert annotations in `dataset/`. The integration test may build `results/dp_input/ecg_feature_windows.csv` if it is missing, using the available dataset.
+
+## Project structure and Python files
+
+### Root
+
+- `export_all_adaptive.py` — processes every `.hea` record found in `dataset/` through the feature pipeline and writes per-record feature CSVs.
+- `requirements_gui.txt` — pinned-range GUI and common Python dependencies; install `wfdb` and `scipy` separately as shown above.
+
+### `src/` — ECG processing, feature extraction, DP, and evaluation
+
+- `abnormality_scoring.py` — state IDs/names, DP parameters, heart-rate selection, observation and transition costs, and the independent threshold baseline.
+- `backtracking.py` — recovers and prints the optimal state sequence from DP back-pointers.
+- `dp_algorithm.py` — Viterbi tables, single-record decoding, and independent per-record classification.
+- `dp_evaluation.py` — confusion matrix, per-class metrics, accuracy, macro-F1, and state-change counts.
+- `dp_input.py` — builds chronological, time-indexed feature windows for DP input.
+- `ecg_loader.py` — loads MIT-BIH records from `dataset/` through WFDB.
+- `feature_extraction.py` — computes RR and heart-rate features over non-overlapping windows.
+- `peak_detection.py` — adaptive and search-back R-peak detectors, WFDB XQRS, and a compatibility wrapper.
+- `pipeline.py` — runs the single-record adaptive detection and feature-saving pipeline.
+- `preprocessing.py` — standalone Butterworth high-pass/low-pass preprocessing helper; not called by the current primary pipeline.
+- `reference_labels.py` — derives evaluation-only window labels from expert beat annotations.
+- `results_saver.py` — writes `adaptive_features_<record_id>.csv` files.
+- `visualization.py` — saves DP state, confusion-matrix, cost-table, and parameter-study figures.
+
+### `main/` — command-line entry points, configuration, and studies
+
+- `batch_evaluate_detectors.py` — compares adaptive and XQRS peak detection over available records and writes detector metrics.
+- `compare_detectors.py` — compares the number of adaptive and XQRS peaks on record 228.
+- `config.py` — central project, dataset, result, DP input/output, and default-parameter paths.
+- `diagnose_adaptive_detector.py` — creates diagnostic plots for selected records where XQRS errors are being investigated.
+- `dp_parameter_study.py` — sweeps DP switch penalties and rate-cost scales, saves a CSV, and plots the results.
+- `evaluate_detectors.py` — evaluates adaptive and XQRS detections against expert annotations for a configured record list and writes `detector_comparison.csv`.
+- `inspect_record208_missed.py` — investigates XQRS misses against expert beat annotations for record 208.
+- `main.py` — interactive single-record command-line feature pipeline.
+- `run_dp.py` — DP input creation/loading, classification, reference-based evaluation, CSV outputs, and plots.
+
+### `gui/` — CardioInsight PySide6 desktop application
+
+- `__init__.py` — GUI package metadata.
+- `app.py` — main window, navigation, shared application state, and page coordination.
+- `backend_adapter.py` — connects GUI inputs to the ECG/DP backend and normalizes results for the pages.
+- `backtracking_page.py` — displays the selected DP path and predecessor/backtracking details.
+- `dashboard_page.py` — overview of application status, active input, and summary metrics.
+- `dp_analysis_page.py` — displays DP window scores, predecessors, and selected states.
+- `export_report.py` — GUI CSV and PDF report export.
+- `main.py` — Qt application launch entry point.
+- `results_page.py` — classification summaries, state counts, and abnormal-window results.
+- `theme.py` — application theme, reusable widgets, and Matplotlib styling helpers.
+- `upload_page.py` — CSV or MIT-BIH input selection, preview, DP parameters, and analysis launch.
+- `visualization_page.py` — ECG, detected peaks, and DP results visualization.
+
+### `demo/` — focused demonstrations
+
+- `demo_dp_small_example.py` — hand-made sequence showing DP costs, table, backtracking, CSV, and figure.
+- `demo_evaluate_peaks.py` — peak-evaluation example for a single record.
+- `demo_features_extraction.py` — demonstration of ECG feature extraction.
+- `demo_inspect_annotations.py` — inspects MIT-BIH annotation symbols.
+- `demo_load_ecg.py` — demonstrates loading and inspecting a record.
+- `demo_peak_detection.py` — demonstrates R-peak detection.
+- `demo_preprocessing.py` — demonstrates ECG filtering.
+
+### `tests/` — automated checks
+
+- `test_dp_algorithm.py` — unit tests for state costs, transitions, Viterbi, backtracking, and per-record classification.
+- `test_integration.py` — dataset-backed checks for feature alignment, DP output, annotation-derived evaluation, and no label leakage.
+- `test_peak_detection.py` — synthetic-signal checks for adaptive detector output and refractory spacing.
+- `test_peak_validation.py` — dataset-backed validation of adaptive detections against expert annotations.
+
+## CSV outputs and results
+
+CSV files in `results/` are project outputs and are intentionally **not** excluded by `.gitignore`.
+
+- `results/adaptive_features_<record_id>.csv` — one row per feature window, with record ID, sampling rate, window number, RR/heart-rate statistics, and successive-RR difference. The project currently contains 52 root-level results CSV files, including these per-record files and detector-evaluation outputs.
+- `results/batch_detector_evaluation.csv` — per-record adaptive/XQRS detector counts and precision, sensitivity, and F1 at 150 ms and 75 ms tolerances. `batch_detector_evaluation_BEFORE.csv` is a preserved earlier result snapshot.
+- `results/detector_comparison.csv` — per-record detector comparison metrics from `main/evaluate_detectors.py`.
+- `results/xqrs_evaluation.csv` — existing per-record XQRS TP/FP/FN and precision, sensitivity, and F1 results; no writer for this file was found in the current Python scripts.
+- `results/dp_input/ecg_feature_windows.csv` — combined chronological feature windows with sample/time boundaries for DP processing.
+- `results/dp_output/dp_predictions.csv` — per-window DP and independent-threshold predictions.
+- `results/dp_output/dp_evaluation_windows.csv` — predictions joined to the derived reference labels and window-level evaluation fields.
+- `results/dp_output/dp_evaluation_summary.csv`, `dp_evaluation_per_class.csv`, `dp_evaluation_per_record.csv`, and `dp_confusion_matrix.csv` — aggregate and detailed classification metrics.
+- `results/dp_output/dp_parameter_study.csv` — sensitivity-study metrics for DP parameter settings.
+- `results/dp_output/figures/` — DP tables and generated state, confusion-matrix, and parameter-study plots; the small-example demo also writes a DP table CSV here.
+
+The GUI's CSV and PDF reports are saved to the location selected in its export dialog.
+
+## Limitations and future improvements
+
+- The three states are based on heart-rate thresholds only; they do not detect or diagnose specific arrhythmias.
+- The evaluation reference is derived from expert beat positions using the same rate thresholds as the classifier. It is not an independent clinical rhythm label, and ambiguous or borderline windows can limit interpretation.
+- R-peak detection and feature windows can be affected by noise, artifacts, false detections, missed beats, or the choice of ECG lead.
+- The DP parameters are manually configured; the parameter study is a sensitivity analysis, not model training or independent clinical validation.
+- The MIT-BIH dataset is not distributed with the project and must be obtained separately.
+
+Possible next steps include validating against independently annotated rhythm episodes, improving signal-quality and artifact handling, benchmarking detector and DP parameters on held-out data, adding broader rhythm categories, and documenting all four team members' names and agreed responsibilities.

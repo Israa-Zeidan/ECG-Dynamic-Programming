@@ -123,6 +123,9 @@ def classify_all_records(df, params=None,generate_plots=True):
     if missing:
         raise ValueError(f"DP input is missing columns: {sorted(missing)}")
 
+    if len(df) == 0:
+        raise ValueError("DP input has no windows (empty table).")
+    
     pieces = []
     for record_id, group in df.groupby("record_id", sort=False):
         group = group.sort_values("window_index").copy()
@@ -138,12 +141,11 @@ def classify_all_records(df, params=None,generate_plots=True):
             dp_tables_dir = cfg.DP_FIGURES_DIR / "dp_tables_by_record"
             dp_tables_dir.mkdir(parents=True, exist_ok=True)
 
+            n_show = min(15, len(hr))   # whole record = unreadable strip
             viz.plot_dp_table(
-                hr,
-                D,
-                path,
+                hr[:n_show], D[:n_show], path[:n_show],
                 dp_tables_dir / f"dp_table_record_{record_id}.png",
-                title=f"DP Table - Record {record_id}"
+                title=f"DP Table - Record {record_id} (first {n_show} windows)"
             )
 
         group["heart_rate_used_bpm"] = hr

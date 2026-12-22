@@ -1,42 +1,3 @@
-
-# import numpy as np
-# from scipy.signal import find_peaks
-
-
-# def detect_r_peaks(filtered_signal, sampling_rate, channel_index=0):
-#     """
-#     Detect R-peaks in a filtered ECG signal.
-
-#     Parameters:
-#         filtered_signal: Preprocessed ECG signal (samples x channels).
-#         sampling_rate: Sampling frequency in Hz.
-#         channel_index: ECG channel to use (0 = MLII).
-
-#     Returns:
-#         peaks: Sample positions of detected R-peaks.
-#     """
-
-#     filtered_signal = np.asarray(filtered_signal)
-
-#     # Select the MLII channel by default
-#     ecg_channel = filtered_signal[:, channel_index]
-
-#     # Minimum distance between consecutive peaks: 0.25 seconds
-#     min_distance = int(0.25 * sampling_rate)
-
-#     # Detect R-peaks
-#     peaks, properties = find_peaks(
-#         ecg_channel,
-#         distance=min_distance,
-#         prominence=0.5
-#     )
-
-#     print("R-peak detection completed successfully.")
-#     print(f"Number of detected R-peaks: {len(peaks)}")
-
-#     return peaks
-
-
 import numpy as np
 import wfdb
 import wfdb.processing
@@ -74,6 +35,18 @@ def detect_r_peaks_adaptive(
     """
 
     ecg_signal = np.asarray(ecg_signal)
+
+    if sampling_rate is None or sampling_rate <= 0:
+        raise ValueError("sampling_rate must be a positive number (Hz).")
+    if ecg_signal.size == 0:
+        raise ValueError("ECG signal is empty.")
+    if ecg_signal.shape[0] <= 15:
+        raise ValueError("ECG signal is too short to filter (needs > 15 samples).")
+    if ecg_signal.ndim == 2 and not 0 <= channel_index < ecg_signal.shape[1]:
+        raise ValueError(f"channel_index {channel_index} is out of range "
+                         f"(signal has {ecg_signal.shape[1]} channels).")
+    if not np.isfinite(ecg_signal).all():
+        raise ValueError("ECG signal contains NaN or infinite values.")
 
     if ecg_signal.ndim == 2:
         ecg_channel = ecg_signal[:, channel_index]

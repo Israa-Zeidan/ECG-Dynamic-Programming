@@ -17,6 +17,9 @@ def extract_features(r_peaks, sampling_rate, window_size=10):
 
     r_peaks = np.asarray(r_peaks)
 
+    if int(window_size) != window_size or window_size < 1:
+        raise ValueError("window_size must be a positive integer.")
+
     if len(r_peaks) < 2:
         raise ValueError("Not enough R-peaks to calculate RR intervals.")
 

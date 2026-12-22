@@ -66,7 +66,7 @@ def main():
     print(f"DP input: {len(df)} windows, {df['record_id'].nunique()} records")
 
     # ---- DP (no access to expert labels) ----
-    pred = classify_all_records(df, params)
+    pred = classify_all_records(df, params, generate_plots=True)
     cfg.DP_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     pred.to_csv(cfg.DP_PREDICTIONS_CSV, index=False)
     print("Saved", cfg.DP_PREDICTIONS_CSV)

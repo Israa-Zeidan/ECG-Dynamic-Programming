@@ -83,6 +83,7 @@ class TestPeakValidation(unittest.TestCase):
 
         self.assertGreaterEqual(f1, 0.0)
         self.assertLessEqual(f1, 1.0)
+        self.assertGreater(f1, 0.99)
 
     def test_adaptive_detector_multiple_records(self):
         # Multi-record adaptive validation
@@ -106,6 +107,10 @@ class TestPeakValidation(unittest.TestCase):
         print(f"Average Precision: {avg_precision:.4f}")
         print(f"Average Sensitivity: {avg_sensitivity:.4f}")
         print(f"Average F1-score: {avg_f1:.4f}")
+
+        self.assertGreater(avg_f1, 0.99)
+        self.assertGreater(avg_sensitivity, 0.99)
+        self.assertGreater(avg_precision, 0.98)
 
 
 if __name__ == "__main__":
